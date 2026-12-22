@@ -1,101 +1,64 @@
 # sumap
 
-sumap: point it at your geographic coordinates, get a list of centroid calc findings, nothing more.
+Translation catalogue checker tool: sumap validates message files across languages and finds the strings that will crash or confuse at run time.
 
-sumap - centroid calc for geographic coordinates, in Python
+## Typical damage
 
+A translator renames `{count}` to `{nombre}` and the page throws when that sentence renders. A plural form required by Polish is absent. A string added last sprint exists only in English, so German users see a raw key.
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about centroid calc
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/gomyx/sumap/releases) and [wiki](https://github.com/gomyx/sumap/wiki)
-
-## Getting it
+## Running
 
 ```sh
-pip install git+https://github.com/gomyx/sumap
+sumap locales/
 ```
 
-Single file, standard library only. Works on Python 3.10 or newer.
+```
+es.json  cart.items      placeholder {nombre} not in source {count}
+pl.json  cart.items      missing plural category "few"
+de.json  nav.settings    missing
+fr.json  old.banner      not present in source, unused
+ja.json  help.intro      identical to English (untranslated?)
+```
 
-## Running it
+## Formats
+
+Nested and flat JSON, gettext PO, Android XML, Apple string catalogues and ICU MessageFormat are recognised. `--source en` chooses the reference language, and every other file is judged against it.
+
+## What it verifies
+
+Placeholders must match by name and type. Markup tags must be balanced and drawn from those in the source. Plural categories follow the Unicode locale rules for each language, which require six forms in Arabic and only one in Japanese. Leading and trailing spaces are compared, since they are often used to glue fragments together and are lost easily.
+
+## Install
 
 ```sh
-python -m sumap sample.geo
+composer install
 ```
 
-From code:
-
-```python
-from main import run
-
-code = run(["--fail-fast", "sample.geo"])
-raise SystemExit(code)
-```
-
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+PHP 8.2. The plural data ships with the tool, so results do not depend on the system locale packages.
 
 ## Flags
 
-| Option | Effect |
+| Flag | Meaning |
 |---|---|
-| `-` | read from stdin |
-| `--limit N` | inspect at most N points |
-| `--silent` | suppress output; rely on the exit code |
+| `--max-length lengths.yml` | warn when a label will not fit its button |
+| `--pseudo` | generate an accented, lengthened locale for layout review |
+| `--fill` | add missing keys with empty values |
+| `--glossary terms.csv` | require approved renderings of product names |
 
-## Motivation
+The pseudo locale is a cheap way to find hard coded English: anything on screen without accents never went through the catalogue.
 
-It is easy to assume this is solved. It is not: GeoJSON puts longitude before latitude, the reverse of most maps, while ring winding order matters in GeoJSON RFC 7946.
+## Exit codes
 
-## What it catches
+0 complete and consistent, 1 missing or suspicious entries, 2 errors that would fail at run time.
 
-- WGS84 and web mercator coordinates look alike but are not interchangeable.
-- Distance on a sphere is not Euclidean; haversine is the usual approximation.
-- Polygons that cross the antimeridian need special handling.
+## Working with translators
 
-## Questions
+Export findings per language with `--report es` and send that file back. Each entry carries the source string, the current translation and a plain description, with no jargon about parsers. Add context comments beside source strings; the tool warns about very short keys that lack them, because a lone word such as "Open" can be a verb or an adjective and translators cannot guess which.
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+## What it cannot judge
 
-**How big can inputs be?**
-Inputs are processed point by point, so size is bounded by disk, not memory.
+Meaning, tone and grammar are beyond it. A translation can pass every check and still say the wrong thing. Keep a reviewer who reads the language for anything customers will see on a payment screen.
 
-**Why one file?**
-So it can be vendored into a repo and reviewed in a few minutes.
+## In the build
 
-
-## Helping out
-
-If it mis-reports something, attach the input; that is all I need.
-
-## Notes on geographic coordinates
-
-GeoJSON puts longitude before latitude, the reverse of most maps. Ring winding order matters in GeoJSON RFC 7946. WGS84 and web mercator coordinates look alike but are not interchangeable. Distance on a sphere is not Euclidean; haversine is the usual approximation. Polygons that cross the antimeridian need special handling. Degrees-minutes-seconds strings use several symbol conventions.
-
-## Sample output
-
-```
-sumap [repair] point #1: GeoJSON puts longitude before latitude, the reverse of most 
-sumap [note] point #2: ring winding order matters in GeoJSON RFC 7946
-sumap [note] point #3: WGS84 and web mercator coordinates look alike but are not in
-sumap [pass] point #4: distance on a sphere is not Euclidean; haversine is the usua
-sumap [repair] point #5: polygons that cross the antimeridian need special handling
-sumap [note] point #6: degrees-minutes-seconds strings use several symbol conventio
-```
-
-## Tests
-
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
-
-## Choices made
-
-Findings go to stdout, diagnostics to stderr. Flags only, no config file. Strict by default, with flags to loosen.
-
-## History
-
-- v0.1.0: initial tagged release.
+Run the check on every change to source strings. Failing only on run time errors keeps developers unblocked while translations catch up, and a weekly report of missing entries gives the language team a steady, predictable batch of work instead of a scramble before release. Pair it with the pseudo locale in a preview deployment, where layout problems are visible to anyone who clicks through.
